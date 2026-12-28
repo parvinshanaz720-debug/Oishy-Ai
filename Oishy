@@ -1,0 +1,20 @@
+export default async function handler(req, res) {
+  if (req.method !== "POST") return res.status(405).end();
+  const { XAI_API_KEY, SITE_PASSWORD } = process.env;
+  if (!XAI_API_KEY || !SITE_PASSWORD) return res.status(503).end();
+  const { password, messages } = req.body || {};
+  if (password !== SITE_PASSWORD) return res.status(401).end();
+  if (!Array.isArray(messages) || !messages.length) return res.status(400).end();
+  const clean = messages.slice(-20).map((m) => ({
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: String(m.content).slice(0, 8000),
+  }));
+  const r = await fetch("https://api.x.ai/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${XAI_API_KEY}` },
+    body: JSON.stringify({ model: "grok-4.5", messages: clean, max_tokens: 800 }),
+  });
+  if (!r.ok) return res.status(r.status === 429 ? 429 : 502).end();
+  const data = await r.json();
+  res.json({ text: data.choices?.[0]?.message?.content || "" });
+}
